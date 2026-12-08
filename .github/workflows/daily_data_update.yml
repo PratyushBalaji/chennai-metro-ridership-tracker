@@ -56,6 +56,15 @@ jobs:
       - name: Run ridership
         id: ridership
         run: |
+          # Delayed live jobs can arrive after midnight, before today's data exists.
+          if [ "${GITHUB_EVENT_NAME:-}" = 'schedule' ] && [ "$DAY_SELECTOR" = '0' ]; then
+            now=$(TZ=Asia/Kolkata date +%H%M)
+            if [[ "$now" < '0930' || "$now" > '2349' ]]; then
+              echo "::notice::Skipping scheduled /0 at $now IST; live window is 09:30-23:50 IST."
+              echo "exit_code=0" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
           set +e
           python -m collector.ridership --day "$DAY_SELECTOR"
           code=$?

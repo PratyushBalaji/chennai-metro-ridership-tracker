@@ -15,6 +15,7 @@ ANOMALY_EXIT_CODE = 2
 ANOMALY_LOG_PATH = Path("discrepancies/anomaly_log.jsonl")
 IST = ZoneInfo("Asia/Kolkata")
 RETRY_WAIT_MINUTES = 15
+LIVE_START_IST = time(9, 30)
 RETRY_CUTOFF_IST = time(23, 50)
 
 
@@ -30,7 +31,7 @@ def retry_decision(record: dict[str, Any] | None, now: datetime | None = None) -
     if (started_at.astimezone(IST).date() < now_ist.date() or dataset_date < now_ist.date()
             or now_ist.time().replace(tzinfo=None) >= RETRY_CUTOFF_IST):
         return "expired"
-    if dataset_date > now_ist.date():
+    if dataset_date > now_ist.date() or now_ist.time().replace(tzinfo=None) < LIVE_START_IST:
         return "wait"
     if (now - started_at).total_seconds() >= RETRY_WAIT_MINUTES * 60:
         return "due"

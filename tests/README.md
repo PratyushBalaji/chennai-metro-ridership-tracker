@@ -121,9 +121,13 @@ baseline in memory and verify that the final response can remove 01:00 while
 all required hours, arithmetic checks and the audit baseline remain intact.
 
 `python -m collector.ridership --retry` remains available for held `/0` data and
-legacy pending records. The background wait is 15 minutes; retries expire at
-23:50 IST or when their IST day ends. Accepted final data resolves an obsolete
-pending retry without querying a different date.
+legacy pending records. The background wait is 15 minutes; retries wait until
+09:30 IST and expire at 23:50 IST or when their IST day ends. Accepted final data
+resolves an obsolete pending retry without querying a different date.
+
+Scheduled `/0` runs outside 09:30-23:50 IST skip without calling the API or
+writing data/logs. This avoids collecting an empty new day when GitHub delays
+a live job past midnight. Manual `/0` runs and scheduled `/1` runs are not gated.
 
 The daily workflow still collects parking independently on `/1`. Workflows
 commit accepted changes and evidence together before reporting exit 2.

@@ -332,6 +332,44 @@ def test_workflow_captures_python_exit_under_bash_e(workflow, step_name, exit_co
     assert output.read_text().strip() == f"exit_code={exit_code}"
 
 
+@pytest.mark.parametrize("event,day,clock,collect", [
+    ("schedule", "0", "0000", False),
+    ("schedule", "0", "0252", False),
+    ("schedule", "0", "0929", False),
+    ("schedule", "0", "0930", True),
+    ("schedule", "0", "1330", True),
+    ("schedule", "0", "2315", True),
+    ("schedule", "0", "2349", True),
+    ("schedule", "0", "2350", False),
+    ("schedule", "0", "2359", False),
+    ("schedule", "1", "0252", True),
+    ("workflow_dispatch", "0", "0252", True),
+    ("workflow_dispatch", "1", "0252", True),
+])
+def test_daily_workflow_only_gates_automatic_live_collection(event, day, clock, collect, tmp_path):
+    git = shutil.which("git")
+    bash = str(Path(git).parent.parent / "bin/bash.exe") if os.name == "nt" and git else shutil.which("bash")
+    if not bash or not Path(bash).exists():
+        pytest.skip("bash is required for workflow tests")
+    root = Path(__file__).resolve().parents[1]
+    steps = yaml.safe_load((root / ".github/workflows/daily_data_update.yml").read_text())["jobs"]["update-data"]["steps"]
+    run = next(step["run"] for step in steps if step.get("name") == "Run ridership")
+    output, called = tmp_path / "github-output", tmp_path / "called"
+    env = {**os.environ, "GITHUB_EVENT_NAME": event, "DAY_SELECTOR": day,
+           "GITHUB_OUTPUT": str(output), "CALLED": str(called), "CLOCK": clock}
+    fake = ('date() { test "$TZ" = Asia/Kolkata && test "$1" = +%H%M && echo "$CLOCK"; };\n'
+            'python() { echo "$*" > "$CALLED"; return 2; };\n')
+    result = subprocess.run([bash, "-e", "-c", fake + run], cwd=tmp_path, env=env,
+                            capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stderr
+    assert called.exists() == collect
+    assert output.read_text().strip() == f"exit_code={2 if collect else 0}"
+    if collect:
+        assert called.read_text().strip() == f"-m collector.ridership --day {day}"
+    else:
+        assert "::notice::Skipping scheduled /0" in result.stdout
+
+
 def test_workflows_share_branch_lock_and_collector_requirements():
     root = Path(__file__).resolve().parents[1]
     for workflow in ("daily_data_update.yml", "ridership_anomaly_retry.yml", "daily_phpdt_update.yml"):

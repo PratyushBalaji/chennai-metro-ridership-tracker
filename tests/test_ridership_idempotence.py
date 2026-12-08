@@ -386,6 +386,24 @@ def test_retry_uses_recorded_clock_and_does_not_query_wrong_day(
         assert log(tmp_path).read_bytes() == before
 
 
+@pytest.mark.parametrize("dry_run", (False, True))
+def test_overnight_retry_waits_without_collecting_or_writing(dry_run, tmp_path, monkeypatch):
+    previous = {"source": "ridership", "day": "0", "date": "2026-12-08", "status": "pending_retry",
+                "utc_timestamp": "2026-12-07T19:00:00Z"}
+    append_jsonl(log(tmp_path), previous)
+    before = log(tmp_path).read_bytes()
+    path = tmp_path / "input.json"
+    path.write_text(json.dumps({"recorded_at_utc": "2026-12-07T21:30:00+00:00"}))
+    def forbidden(*args, **kwargs):
+        raise AssertionError("overnight retry must not collect")
+    monkeypatch.setattr(ridership, "collect_ridership", forbidden)
+    args = SimpleNamespace(output_dir=tmp_path / "output", anomaly_log=ridership.ANOMALY_LOG_PATH,
+                           dry_run=dry_run, api_response=path)
+    assert ridership.retry_ridership(args) == 0
+    assert log(tmp_path).read_bytes() == before
+    assert not csv_bytes(tmp_path)
+
+
 def test_dry_run_validates_even_when_published_capture_is_newer(snapshot_bundle, collect_snapshot):
     collect_snapshot(snapshot_bundle)
     snapshot_bundle["recorded_at_utc"] = "2026-11-07T03:00:00+00:00"

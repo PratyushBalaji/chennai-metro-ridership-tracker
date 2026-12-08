@@ -85,6 +85,21 @@ def test_retry_waits_fifteen_minutes(age, expected):
     assert retry_decision(record, now) == expected
 
 
+@pytest.mark.parametrize("now,expected", (
+    ("2026-12-08T00:00:00+05:30", "wait"),
+    ("2026-12-08T02:52:00+05:30", "wait"),
+    ("2026-12-08T09:29:59+05:30", "wait"),
+    ("2026-12-08T09:30:00+05:30", "due"),
+    ("2026-12-08T23:49:59+05:30", "due"),
+    ("2026-12-08T23:50:00+05:30", "expired"),
+    ("2026-12-09T00:00:00+05:30", "expired"),
+))
+def test_retry_waits_for_live_window_but_still_expires(now, expected):
+    record = {"status": "pending_retry", "source": "ridership", "day": "0", "date": "2026-12-08",
+              "utc_timestamp": "2026-12-07T18:30:00Z"}
+    assert retry_decision(record, datetime.fromisoformat(now)) == expected
+
+
 @pytest.mark.parametrize("newline", ("\n", "\r\n"))
 @pytest.mark.parametrize("suffix", ("", "\n", "\n\n \t\n"))
 def test_tail_reads_complete_large_unicode_record(newline, suffix, tmp_path):
